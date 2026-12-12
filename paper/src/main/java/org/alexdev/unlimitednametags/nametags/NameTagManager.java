@@ -1,5 +1,6 @@
 package org.alexdev.unlimitednametags.nametags;
 
+import com.github.Anon8281.universalScheduler.UniversalScheduler;
 import com.github.Anon8281.universalScheduler.scheduling.tasks.MyScheduledTask;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
@@ -84,6 +85,8 @@ public class NameTagManager implements UntNametagManagerPaper {
     private final Map<UUID, OwnMovementEntry> ownMovementEntries = new ConcurrentHashMap<>();
     private record OwnMovementEntry(Player session, UUID token) {}
     private final List<MyScheduledTask> tasks;
+    @Getter(lombok.AccessLevel.NONE)
+    private volatile KothTitleRefresh kothTitles;
     private final AtomicLong displayAnimationMonotonicTick = new AtomicLong();
     @Setter
     private boolean debug = false;
@@ -138,6 +141,9 @@ public class NameTagManager implements UntNametagManagerPaper {
     private void startTask() {
         tasks.forEach(MyScheduledTask::cancel);
         tasks.clear();
+        final KothTitleRefresh previous = kothTitles;
+        kothTitles = null;
+        if (previous != null) previous.close();
         releaseVanillaSuppressionIfDisabled();
 
         final MyScheduledTask displayAnimations = plugin.getTaskScheduler().runTaskTimerAsynchronously(
@@ -154,6 +160,13 @@ public class NameTagManager implements UntNametagManagerPaper {
 
         final AtomicLong refreshSweepTick = new AtomicLong();
         final int baseRefreshInterval = Math.max(1, plugin.getConfigManager().getSettings().getBehavior().getTaskInterval());
+        final Settings.Behavior behavior = plugin.getConfigManager().getSettings().getBehavior();
+        if (KothTitleRefresh.shouldRun(behavior.isFastKothTitles(), baseRefreshInterval, UniversalScheduler.isFolia)) {
+            // Bukkit visibility and linked PAPI integrations run on the server thread, never in the pose job.
+            final KothTitleRefresh titles = new KothTitleRefresh(plugin, this, plugin.getPlaceholderManager()::freshKothTitle);
+            kothTitles = titles;
+            tasks.add(plugin.getTaskScheduler().runTaskTimer(titles::pulse, 2L, KothTitleRefresh.PERIOD));
+        }
         final MyScheduledTask refresh = plugin.getTaskScheduler().runTaskTimerAsynchronously(
                 () -> {
                     if (plugin.isPaper() && plugin.getServer().isStopping()) {
@@ -541,6 +554,8 @@ public class NameTagManager implements UntNametagManagerPaper {
     }
 
     public void clearCache(@NotNull UUID uuid) {
+        final KothTitleRefresh titles = kothTitles;
+        if (titles != null) titles.forget(uuid);
         blocked.remove(uuid);
         creating.remove(uuid);
         hideNametags.remove(uuid);
@@ -1297,6 +1312,12 @@ public class NameTagManager implements UntNametagManagerPaper {
         try {
             action.run();
             flushDirtyForRows(rows, force);
+            final KothTitleRefresh titles = kothTitles;
+            if (titles != null) {
+                for (final ResolvedDisplayRow row : rows) {
+                    titles.observe(row.index(), row.display(), row.displayGroup(), row.ownerComponent());
+                }
+            }
         } finally {
             for (final ResolvedDisplayRow row : rows) {
                 row.display().setDeferMetadataFlush(false);
@@ -1543,6 +1564,8 @@ public class NameTagManager implements UntNametagManagerPaper {
     }
 
     public synchronized void removePlayer(@NotNull Player player) {
+        final KothTitleRefresh titles = kothTitles;
+        if (titles != null) titles.forget(player.getUniqueId());
         creating.remove(player.getUniqueId());
         pendingRowCreations.remove(player.getUniqueId());
         final CopyOnWriteArrayList<PacketNameTag> packetNameTags = nameTags.remove(player.getUniqueId());
@@ -1629,6 +1652,8 @@ public class NameTagManager implements UntNametagManagerPaper {
     }
 
     public void removeAll() {
+        final KothTitleRefresh titles = kothTitles;
+        if (titles != null) titles.clear();
         nameTags.values().forEach(tags -> tags.forEach(PacketNameTag::remove));
 
         entityIdToDisplay.clear();

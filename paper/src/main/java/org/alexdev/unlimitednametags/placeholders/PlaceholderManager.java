@@ -40,6 +40,9 @@ import java.util.regex.Pattern;
 @Getter
 public class PlaceholderManager {
 
+    public static final String EQUIPPED_TITLE = "%enthusiatags_selected_animated_mm%";
+    private static final String SELECTED_ID = "%enthusiatags_selected_id%";
+
     public static final String PHASE_MD_KEY = "phase-md";
     public static final String PHASE_MM_KEY = "phase-mm";
     public static final String PHASE_MM_G_KEY = "phase-mm-g";
@@ -103,6 +106,39 @@ public class PlaceholderManager {
         return ExpiringMap.builder()
                 .variableExpiration()
                 .build();
+    }
+
+    /**
+     * Sample the owner once for the whole row, never once per viewer. Only the current
+     * KOTH titles bypass the general placeholder cache. Custom replacements remain on
+     * the ordinary path; never display a literal placeholder or a hidden/blank result.
+     */
+    public @Nullable Component freshKothTitle(@NotNull Player owner) {
+        if (!papiManager.isPapiEnabled() || placeholdersReplacements.containsKey(EQUIPPED_TITLE)) {
+            return null;
+        }
+        final String line = equippedKothLine(key -> papiManager.setPlaceholders(owner, key));
+        if (line == null) {
+            return null;
+        }
+        final var cache = cachedPlaceholders.get(owner.getUniqueId());
+        if (cache != null) {
+            cache.remove(EQUIPPED_TITLE);
+        }
+        return joinLines(List.of(format(formatPhases(line), owner)));
+    }
+
+    static @Nullable String equippedKothLine(@NotNull Function<String, String> resolve) {
+        final String id = resolve.apply(SELECTED_ID);
+        if (!"koth_first_ascent".equals(id) && !"koth_contender".equals(id) && !"koth_veteran".equals(id)) {
+            return null;
+        }
+        final String line = resolve.apply(EQUIPPED_TITLE);
+        if (line == null || line.isBlank() || line.indexOf('%') >= 0 || line.indexOf('\n') >= 0
+                || line.indexOf('\r') >= 0) {
+            return null;
+        }
+        return line;
     }
 
     private void reloadPerPlaceholderTtls() {

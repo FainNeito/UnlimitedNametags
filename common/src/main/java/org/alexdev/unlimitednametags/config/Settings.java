@@ -121,6 +121,13 @@ public class Settings {
         private int taskInterval = 20;
 
         @Comment({
+                "Opt in only for an existing single-line %enthusiatags_selected_animated_mm% row.",
+                "On Paper, sample visible nearby KOTH titles every two ticks, independently of the normal sweep.",
+                "Does not add a row, change other tags, or alter animation and glow timers."
+        })
+        private boolean fastKothTitles = false;
+
+        @Comment({
                 "Ticks between display animation updates when a display group has no animation_interval.",
                 "Use 0 to use the same interval as taskInterval (nametag placeholder refresh cadence)."
         })
