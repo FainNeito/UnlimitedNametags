@@ -65,3 +65,13 @@ Before implementation, five new text-presentation regressions and three pose-cal
 External EARS and git diff --check pass. There is still no repository-local EARS/state helper; requirements/tasks plus external delivery records state this limitation. Source/CI/artifact evidence for the published head belongs in the task's external DELIVERY.md and delivery-state.json.
 
 No production or staging server changes occurred. The water option is disabled by default and must be enabled only in the staging test configuration for this mitigation. Pose retry is guarded and does not modify authoritative pose/hitboxes. The two ticket symptoms remain pending client acceptance using ticket-388-acceptance.md; neither tests nor CI establish them fixed in production.
+
+## Bedrock viewer height
+
+Geyser viewers reach the backend on modern protocols and missed the existing
+legacy lift. Include Floodgate viewers once, only on tracked nametag translations,
+and copy metadata so repeated sends cannot change another viewer's position.
+The initial check lacked a height helper on main. Three focused tests pass for
+protocol selection, shared data and missing translations. Test helmet clearance,
+guild and player names, crouching, vanish and reconnect on Bedrock alongside
+a modern Java viewer after activation. Client acceptance remains pending.
