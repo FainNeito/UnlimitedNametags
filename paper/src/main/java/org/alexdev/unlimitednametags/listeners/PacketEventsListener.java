@@ -10,7 +10,7 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
-import com.github.retrooper.packetevents.util.Vector3f;
+import org.alexdev.unlimitednametags.hook.FloodgateHook;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
@@ -342,31 +342,20 @@ public class PacketEventsListener extends PacketListenerAbstract {
         });
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private void handleMetaData(@NotNull PacketSendEvent event) {
-        if (!(event.getPlayer() instanceof Player)) {
-            return;
-        }
+        if (!(event.getPlayer() instanceof Player viewer)) return;
         int protocol = event.getUser().getClientVersion().getProtocolVersion();
-        //handle metadata for : bedrock players && client with version 1.20.1 or lower
-        if (protocol >= 764) {
-            return;
-        }
+        // Geyser presents a modern Java protocol to the backend. Identify the viewer, not the tag owner.
+        boolean bedrock = plugin.getHook(FloodgateHook.class)
+                .map(hook -> hook.isFloodgatePlayer(viewer)).orElse(false);
+        if (!NametagHeight.needsLift(protocol, bedrock)) return;
 
-        final WrapperPlayServerEntityMetadata packet = new WrapperPlayServerEntityMetadata(event);
-        final Optional<PaperNametagRow> textDisplay = plugin.getNametagManager().getPacketDisplayByEntityId(packet.getEntityId());
-        if (textDisplay.isEmpty()) {
-            return;
-        }
-
-        for (final EntityData eData : packet.getEntityMetadata()) {
-            if (eData.getIndex() == 11) {
-                final Vector3f old = (Vector3f) eData.getValue();
-                final Vector3f newV = new Vector3f(old.getX(), old.getY() + 0.45f, old.getZ());
-                eData.setValue(newV);
-                event.markForReEncode(true);
-                return;
-            }
+        final var packet = new WrapperPlayServerEntityMetadata(event);
+        if (plugin.getNametagManager().getPacketDisplayByEntityId(packet.getEntityId()).isEmpty()) return;
+        List<EntityData<?>> adjusted = NametagHeight.lift(packet.getEntityMetadata());
+        if (adjusted != null) {
+            packet.setEntityMetadata(adjusted);
+            event.markForReEncode(true);
         }
     }
 
